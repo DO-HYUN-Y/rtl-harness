@@ -1,0 +1,100 @@
+# AGENTS.md — 에이전트 지침 템플릿
+
+프로젝트 루트에 `AGENTS.md`로 두면 Codex와 Claude Code가 함께 읽는다.
+`<...>` 부분을 프로젝트에 맞게 채운다.
+
+목적은 **에이전트가 만든 RTL도 사람이 쓴 것과 같은 게이트를 통과하게** 만드는 것이다.
+
+---
+
+## 1. RTL을 수정했다면 반드시 게이트를 통과시킬 것
+
+```bash
+./verify/run.py <module>                                  # 기본 (g0~g4)
+./verify/run.py --all --gates g0_lint,g1_elab,g2_rtl      # 전 모듈 정적 회귀
+```
+
+**합성/구현을 돌리기 전에 `g0`~`g2`를 먼저 통과시킨다.**
+문법 오류나 latch를 place&route까지 끌고 가지 않는다.
+
+새 모듈을 추가하면 `verify/registry.py`의 `MODULES`에 등록한다.
+등록하지 않으면 회귀에서 빠진다.
+
+---
+
+## 2. RTL 코딩 규칙
+
+근거: [UG901 Coding Guidelines](https://docs.amd.com/r/en-US/ug901-vivado-synthesis/Coding-Guidelines),
+[UG949 UltraFast Design Methodology](https://docs.amd.com/r/en-US/ug949-vivado-design-methodology)
+
+### 공통 (대부분의 Vivado 프로젝트에 적용)
+
+- `always_comb` / `always_ff`만 사용한다. `always @*` 금지.
+- `always_comb` 진입 직후 **모든 출력에 기본값을 대입**한다 → latch 방지의 근본 해법.
+- `case`에는 `default`를 반드시 둔다.
+- 폭은 명시적으로 캐스팅한다 (`8'(x)`, `$signed(x)`, `WIDTH'(y)`).
+- `ram_style` / `srl_style`을 명시해 툴 재량을 없앤다.
+- 클럭 게이팅 금지. clock enable(CE)을 쓴다.
+- 합성 대상에서 제외할 SVA는 `ifdef SIMULATION`으로 감싼다.
+
+### DSP를 직접 다루는 설계라면
+
+- **Reset 이원화**: fabric 레지스터는 async, **DSP 슬라이스에 매핑되는 레지스터는
+  sync reset만** 쓴다. DSP 전용 레지스터는 sync SR만 지원하므로, async를 쓰면
+  합성기가 fabric에 리셋 로직을 만들어 DSP 하나로 접히지 않는다.
+
+### 파이프라인/스톨이 있는 설계라면
+
+- **enable hold 원자성**: `en=0`이면 모듈 내 **모든** 레지스터가 함께 멈춰야 한다.
+  데이터만 멈추고 `valid`/제어 태그가 진행하면 결과가 엉뚱한 곳에 반영된다.
+- 제어 태그를 전역 브로드캐스트하지 않는다. 파이프라인 지연을 같이 타게 한다.
+
+### `<프로젝트 고유 규칙을 여기에 추가>`
+
+---
+
+## 3. 툴 실행 규칙
+
+- **스레드는 항상 머신 최대로**: `set_param general.maxThreads <nproc>`
+  다른 스크립트에서 복사해 온 낮은 값을 그대로 두지 않는다.
+- 타깃 part: `<PART>`
+- 목표 클럭: `<주파수>` (OOC 공통 제약은 `verify/ooc_default.xdc`)
+
+---
+
+## 4. 검증 철학
+
+- **레퍼런스 모델 대조가 1차 방어선이다.** C/Python 골든 모델과 RTL 출력을
+  사이클 단위로 대조한다. 새 모듈에는 골든 모델을 함께 만든다.
+- directed 실행과 random-stall 실행 **둘 다** 돌린다. 시드를 고정한다.
+- **시뮬은 PASS 마커를 출력해야 한다.** 조용히 끝나는 것은 실패로 간주한다.
+
+---
+
+## 5. 기준선 — 바뀌면 회귀다
+
+`<정확도 / 처리량 / 자원 사용량 등 회귀 판단 기준을 명시>`
+
+```
+accuracy   = <값>
+throughput = <값>
+DSP / LUT  = <값>
+```
+
+수치 파이프라인을 건드린 뒤에는 `<재현 명령>`으로 이 값이 유지되는지 확인한다.
+어긋나면 되돌린다.
+
+---
+
+## 6. 알려진 사실 (재발견하지 말 것)
+
+`<이미 조사해서 결론이 난 사항을 적는다. 에이전트가 같은 조사를 반복하거나
+이미 기각된 방향을 다시 제안하는 것을 막는다.>`
+
+---
+
+## 7. 하지 말 것
+
+- 측정 없이 최적화를 성과로 주장하지 않는다.
+- 검증하지 않은 참조 구현을 동작하는 설계로 취급하지 않는다.
+- `<프로젝트 고유 금지사항>`

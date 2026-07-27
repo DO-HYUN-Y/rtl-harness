@@ -1,0 +1,5 @@
+# 허용된 경고 — 한 줄에 "<gate> <정규식>"
+# 신규 경고만 실패하게 하려면 검토 후 여기에 등록한다.
+# 예:  g4_synth  Width mismatch in assignment to 'debug_cnt'
+#
+# ⚠️ waiver를 추가할 때는 반드시 사유를 주석으로 남길 것.

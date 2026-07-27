@@ -1,0 +1,20 @@
+# 하네스 산출물
+verify/artifacts/
+
+# Vivado / xsim
+*.jou
+*.log
+*.str
+*.pb
+*.wdb
+*.dcp
+xsim.dir/
+.Xil/
+xelab.*
+xvlog.*
+xsc.*
+webtalk*
+
+# Python
+__pycache__/
+*.pyc
